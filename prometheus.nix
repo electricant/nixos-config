@@ -7,7 +7,7 @@
 let
   # See also: https://github.com/liff/waveforms-flake/forks?sort_by=last_updated
   #waveformsFlake = builtins.getFlake "github:liff/waveforms-flake";
-  waveformsFlake = builtins.getFlake "github:amrsoll/waveforms-flake";
+  waveformsFlake = builtins.getFlake "github:RandomExplosion/waveforms-flake";
 in
 {
   imports =
@@ -154,11 +154,16 @@ in
 
   # Add a swapfile and use it for hybernation/resume
   # see:https://discourse.nixos.org/t/is-it-possible-to-hibernate-with-swap-file/2852/5
-  boot.initrd.systemd.enable = true;
   swapDevices = [ {
     device = "/var/lib/swapfile";
     size = 32*1024;
   } ];
+
+  # BTRFS: reclaim underutilized block groups automatically
+  systemd.tmpfiles.rules = [
+    "w /sys/fs/btrfs/*/allocation/data/periodic_reclaim - - - - 1"
+    "w /sys/fs/btrfs/*/allocation/data/bg_reclaim_threshold - - - - 25"
+  ];
 
   # For diglent Waveforms to work without sudo
   users.groups.plugdev = { };
@@ -171,13 +176,18 @@ in
     packages = with pkgs; [
        flatpak
        syncthing
-       syncthingtray
+       #syncthingtray
        pass
        passExtensions.pass-otp
-       ffmpeg
+       ffmpeg-full
     ];
   };
 
+  # Enable syncthing for non-system users
+  systemd.packages = [ pkgs.syncthing ];
+  systemd.user.services.syncthing.wantedBy = [ "default.target" ];
+  systemd.user.services.syncthing.unitConfig.ConditionUser = "!@system";
+  
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
@@ -204,24 +214,28 @@ in
     gnupg
     pinentry-tty
     pinentry-curses
-
     wget
     traceroute
     mtr
+    smartmontools
+    exfatprogs
+    xfsprogs
+    binutils
+    gnumake
 
     system-config-printer
 
-    wineWowPackages.stable
+    wineWow64Packages.stable
 
-    mate.mate-system-monitor
+    mate-system-monitor
 
     lxqt.pavucontrol-qt
     lxtask
 
-    xfce.xfwm4
-    xfce.xfwm4-themes
-    xfce.xfconf
-    xfce.mousepad
+    xfwm4
+    xfwm4-themes
+    xfconf
+    mousepad
     
     libsForQt5.qtstyleplugin-kvantum
     arc-theme
@@ -230,11 +244,11 @@ in
     numix-cursor-theme
 
     # See flake on top of this configuration
-    waveformsFlake.packages.${pkgs.system}.waveforms
+    waveformsFlake.packages.${pkgs.stdenv.hostPlatform.system}.waveforms
   ];
 
   services.udev.packages = with pkgs; [
-    waveformsFlake.packages.${pkgs.system}.adept2-runtime
+    waveformsFlake.packages.${pkgs.stdenv.hostPlatform.system}.adept2-runtime
   ];
 
   # Inspired from https://discourse.nixos.org/t/declare-firefox-extensions-and-settings/36265?page=2
@@ -250,6 +264,25 @@ in
         Fingerprinting = true;
       };
       DisablePocket = true;
+    };
+  };
+
+  # Thunderbird + some sane defaults
+  programs.thunderbird = {
+    enable = true;
+
+    policies = {
+      DisableTelemetry = true;
+    };
+
+    preferences = {
+      "mail.shell.checkDefaultClient" = false;
+      "mailnews.start_page.enabled" = false;
+      "mail.tabs.drawInTitlebar" = false;  # use LXDE's title bar instead of Thunderbird's own buttons
+      "calendar.week.start" = 1;
+      "calendar.view-minimonth.showWeekNumber" = true;
+      "calendar.view.daystarthour" = 7;
+      "calendar.view.dayendhour" = 20;
     };
   };
 
